@@ -148,7 +148,7 @@ activemq-data/
 *.sage.py
 
 # Environments
-.env
+secrets/.env
 .envrc
 .venv
 env/
@@ -213,3 +213,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+.env
+secrets/
+token.json
