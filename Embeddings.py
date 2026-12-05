@@ -92,16 +92,21 @@ def graficar_embeddings(
         edgecolors="white", linewidths=2, alpha=0.96, zorder=2,
     )
 
+    etiquetas = []
     for indice, (texto, (x, y), color) in enumerate(zip(textos, coords, colores), 1):
-        ax.annotate(
-            f"{indice}. {_etiqueta(texto)}", xy=(x, y), xytext=(9, 10),
-            textcoords="offset points", fontsize=9, color="#24324A",
+        texto_completo = " ".join(texto.split())
+        etiqueta = ax.annotate(
+            f"{indice}. {textwrap.fill(texto_completo, width=28)}", xy=(x, y),
+            xytext=(7, 7), textcoords="offset points", fontsize=8.5,
+            color="#24324A",
             bbox={
-                "boxstyle": "round,pad=0.42,rounding_size=0.18",
+                "boxstyle": "round,pad=0.25,rounding_size=0.18",
                 "facecolor": "white", "edgecolor": color,
                 "linewidth": 1.1, "alpha": 0.94,
-            }, zorder=3,
+            }, arrowprops={"arrowstyle": "-", "color": "#CBD5E1", "lw": 0.7,
+                           "shrinkA": 3, "shrinkB": 8}, zorder=3,
         )
+        etiquetas.append(etiqueta)
 
     ax.set_title(
         "Mapa semántico de tus textos", loc="left", fontsize=21,
@@ -114,8 +119,10 @@ def graficar_embeddings(
     ax.set_xlabel("Dimensión semántica 1", color="#52627A", labelpad=10)
     ax.set_ylabel("Dimensión semántica 2", color="#52627A", labelpad=10)
     ax.grid(True, color="#DCE3EE", linestyle="--", linewidth=0.8, alpha=0.8)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.spines[["left", "bottom"]].set_color("#CBD5E1")
+    for spine in ax.spines.values():
+        spine.set_visible(True)
+        spine.set_color("#CBD5E1")
+        spine.set_linewidth(0.8)
     ax.tick_params(colors="#64748B")
 
     leyenda = Line2D(
@@ -123,7 +130,8 @@ def graficar_embeddings(
         markerfacecolor="#4F46E5", markersize=10,
     )
     ax.legend(
-        handles=[leyenda], loc="upper right", frameon=True,
+        handles=[leyenda], loc="upper center", bbox_to_anchor=(0.5, -0.14),
+        frameon=True,
         facecolor="white", edgecolor="#E2E8F0",
     )
     fig.text(
@@ -131,7 +139,63 @@ def graficar_embeddings(
         "Puntos cercanos indican mayor similitud semántica aproximada.",
         fontsize=9, color="#64748B",
     )
-    fig.subplots_adjust(left=0.08, right=0.97, top=0.86, bottom=0.12)
+
+    def ajustar_etiquetas(_evento=None) -> None:
+        """Distribuye etiquetas con una pasada y sin renderizados por candidato."""
+        # Se obtienen renderer, puntos y límites una vez por actualización. Las
+        # estimaciones de cajas usan ancho de texto (caracteres) y alto de línea,
+        # evitando pedir a Matplotlib que mida/renderice en el bucle de búsqueda.
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        axes_box = ax.get_window_extent(renderer)
+        point_px = ax.transData.transform(coords)
+        dpi_scale = fig.dpi / 72.0
+        point_radius = 10.0
+        placed = []
+        candidates = ((7, 7), (-7, 7), (7, -7), (-7, -7),
+                      (0, 11), (0, -11), (11, 0), (-11, 0),
+                      (16, 10), (-16, 10), (16, -10), (-16, -10))
+
+        def aproximar_caja(indice, ox, oy):
+            lineas = (f"{indice}. {textwrap.fill(' '.join(textos[indice - 1].split()), width=28)}").splitlines()
+            ancho = min(max((len(linea) for linea in lineas), default=1) * 4.9 + 10, axes_box.width * 0.42)
+            alto = max(1, len(lineas)) * 12.0 + 8
+            px, py = point_px[indice - 1]
+            x0 = px + ox * dpi_scale if ox >= 0 else px + ox * dpi_scale - ancho
+            y0 = py + oy * dpi_scale if oy >= 0 else py + oy * dpi_scale - alto
+            return (x0, y0, x0 + ancho, y0 + alto)
+
+        for indice, etiqueta in enumerate(etiquetas, 1):
+            etiqueta.set_fontsize(8.5)
+            px, py = point_px[indice - 1]
+            best = None
+            for ox, oy in candidates:
+                box = aproximar_caja(indice, ox, oy)
+                outside = (max(0, axes_box.x0 - box[0]) + max(0, box[2] - axes_box.x1)
+                           + max(0, axes_box.y0 - box[1]) + max(0, box[3] - axes_box.y1))
+                overlap_labels = sum(not (box[2] <= other[0] or box[0] >= other[2]
+                                          or box[3] <= other[1] or box[1] >= other[3])
+                                    for other in placed)
+                overlap_points = sum(box[0] - point_radius <= qx <= box[2] + point_radius
+                                     and box[1] - point_radius <= qy <= box[3] + point_radius
+                                     for j, (qx, qy) in enumerate(point_px, 1) if j != indice)
+                score = outside * 10000 + overlap_points * 1000 + overlap_labels * 1000 + abs(ox) + abs(oy)
+                if best is None or score < best[0]:
+                    best = (score, ox, oy, box)
+                if score == abs(ox) + abs(oy):
+                    break
+            _, ox, oy, box = best
+            etiqueta.set_position((ox, oy))
+            etiqueta.set_ha("left" if ox >= 0 else "right")
+            etiqueta.set_va("bottom" if oy >= 0 else "top")
+            moved = (ox, oy) != (7, 7)
+            etiqueta.arrow_patch.set_visible(moved)
+            placed.append(box)
+        fig.canvas.draw()
+
+    fig.subplots_adjust(left=0.12, right=0.88, top=0.86, bottom=0.20)
+    ajustar_etiquetas()
+    fig.canvas.mpl_connect("resize_event", ajustar_etiquetas)
     plt.show()
 
 
