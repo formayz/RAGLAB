@@ -1,18 +1,15 @@
 import os
 import json
-import re
 import time
-import numpy as np
 import warnings
 from pathlib import Path
-from typing import Dict, List, Tuple
-import deeplake
+from typing import Dict, List
 from dotenv import load_dotenv
 
-from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_openai import ChatOpenAI
 from langchain.schema import HumanMessage
 from langchain.memory import ConversationSummaryMemory
+from api.rag_service import prepare_sources_and_context, retrieve_chunks, validate_citations
 
 # ------------------------------------------------------------
 # CONFIGURACIÓN INICIAL
@@ -39,73 +36,11 @@ ENV_FILE = PROJECT_ROOT / "secrets" / ".env"
 
 
 # ------------------------------------------------------------
-# FUNCIÓN: CALCULAR SIMILITUD DEL COSENO
-# ------------------------------------------------------------
-def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
-    """Devuelve la similitud del coseno entre dos vectores."""
-    denom = (np.linalg.norm(a) * np.linalg.norm(b)) + 1e-12
-    return float(np.dot(a, b) / denom) if denom != 0 else 0.0
-
-
-# ------------------------------------------------------------
 # FUNCIÓN: BUSCAR EL EMBEDDING MÁS SIMILAR
 # ------------------------------------------------------------
 def retrieve_top_embedding(cfg: Dict, query: str) -> List[Dict]:
-    """
-    Devuelve hasta k fragmentos ordenados por similitud, con sus metadatos reales.
-    """
-
-    # Parámetros de la configuración
-    dl_cfg = cfg["deeplake"]
-    emb_cfg = cfg["embedding"]
-    k = int(cfg["retrieval"].get("k", 5))
-    if k <= 0:
-        raise ValueError("retrieval.k debe ser mayor que cero")
-
-    dataset_path = Path(dl_cfg["dataset_path"])
-    if not dataset_path.is_absolute():
-        dataset_path = PROJECT_ROOT / dataset_path
-    dataset_path = dataset_path.expanduser().resolve()
-    if not dataset_path.is_dir():
-        raise FileNotFoundError(f"No se encontró la base DeepLake en: {dataset_path}")
-
-    # Cargar embeddings y la base local sin inicializar el cliente remoto de Activeloop.
-    embeddings = HuggingFaceEmbeddings(
-        model_name=emb_cfg["model_name"],
-        model_kwargs={"device": emb_cfg.get("device", "cpu")},
-        encode_kwargs={"normalize_embeddings": bool(emb_cfg.get("normalize_embeddings", True))}
-    )
-    dataset = deeplake.load(
-        str(dataset_path),
-        read_only=bool(dl_cfg.get("read_only", True)),
-        verbose=False,
-    )
-    dataset.checkout("main")
-
-    # Buscar los k más similares usando los embeddings almacenados.
-    q_vec = np.array(embeddings.embed_query(query), dtype=np.float32)
-    d_vecs = np.array(dataset["embedding"].numpy(), dtype=np.float32)
-    scores = [cosine_similarity(q_vec, d) for d in d_vecs]
-    top_indices = np.argsort(scores)[::-1][: min(k, len(scores))]
-    texts = dataset["text"].data(aslist=True)["value"]
-    metadata_values = dataset["metadata"].data(aslist=True)["value"]
-
-    print(f"\nTop {k} resultados por similitud del coseno:")
-    results = []
-    for rank, index in enumerate(top_indices, start=1):
-        index = int(index)
-        raw_metadata = metadata_values[index]
-        metadata = raw_metadata if isinstance(raw_metadata, dict) else {}
-        score = float(scores[index])
-        results.append({
-            "text": str(texts[index]),
-            "score": score,
-            "metadata": metadata,
-        })
-        print(f"[{rank}] cos={score:.4f}")
-    print("-" * 80)
-
-    return results
+    """Adaptador de consola a la recuperación compartida con metadatos reales."""
+    return retrieve_chunks(query)
 
 
 # ------------------------------------------------------------
@@ -158,32 +93,7 @@ def chat_with_rag(cfg: Dict):
             print("\nNo existe evidencia suficiente en los fragmentos recuperados.")
             continue
 
-        sources = []
-        context_chunks = []
-        for index, item in enumerate(retrieved, start=1):
-            metadata = item["metadata"]
-            source_path = metadata.get("source")
-            document_name = Path(str(source_path)).name if source_path else None
-            page_label = metadata.get("page_label")
-            if page_label not in (None, ""):
-                page = str(page_label)
-            elif metadata.get("page") is not None:
-                # PyPDFLoader guarda page con índice base cero.
-                page = str(int(metadata["page"]) + 1)
-            else:
-                page = None
-            source = {
-                "id": f"F{index}",
-                "document": document_name or "no disponible",
-                "page": page or "no disponible",
-                "score": item["score"],
-            }
-            sources.append(source)
-            context_chunks.append(
-                f"[{source['id']}] Documento: {source['document']}; "
-                f"página: {source['page']}; similitud del coseno: "
-                f"{source['score']:.4f}.\n{item['text']}"
-            )
+        sources, context = prepare_sources_and_context(retrieved)
 
         # Construir prompt combinado
         Meta_prompt = (
@@ -195,7 +105,7 @@ def chat_with_rag(cfg: Dict):
             "respaldan cada afirmación. Termina con una línea 'Fuentes usadas: [F1], ...' "
             "que contenga solo identificadores de fragmentos que apoyen la respuesta.\n\n"
             "Fragmentos recuperados (ordenados por similitud):\n"
-            + "\n\n".join(context_chunks)
+            + context
             + "\n\n-----------------------------------------------------------------\n"
             f"Pregunta del usuario:\n{user_input}"
         )
@@ -210,22 +120,17 @@ def chat_with_rag(cfg: Dict):
         try:
             response = llm.invoke([HumanMessage(content=Meta_prompt)])
             answer = response.content.strip()
-            print("\n🤖 Respuesta del asistente:\n")
-            print(answer)
-
             # Separar fragmentos recuperados de los que el modelo declara usar;
             # solo se resuelven IDs que existan en el conjunto recuperado.
-            cited_ids = set(re.findall(r"\[F(\d+)\]", answer))
-            supported_sources = [
-                source for source in sources
-                if source["id"][1:] in cited_ids
-            ]
+            answer, supported_sources, _ = validate_citations(answer, sources)
+            print("\n🤖 Respuesta del asistente:\n")
+            print(answer)
             print("\nFuentes recuperadas:")
             for source in sources:
                 print(
                     f"- [{source['id']}] {source['document']} | "
                     f"Página: {source['page']} | "
-                    f"Similitud del coseno: {source['score']:.4f}"
+                    f"Similitud del coseno: {source['similarity']:.4f}"
                 )
             print("Fuentes que respaldan la respuesta (IDs citados y validados):")
             if supported_sources:
@@ -233,7 +138,7 @@ def chat_with_rag(cfg: Dict):
                     print(
                         f"- [{source['id']}] {source['document']} | "
                         f"Página: {source['page']} | "
-                        f"Similitud del coseno: {source['score']:.4f}"
+                        f"Similitud del coseno: {source['similarity']:.4f}"
                     )
             else:
                 print("- No se identificaron fuentes citadas válidas.")

@@ -44,6 +44,44 @@ class ChatResponse(BaseModel):
     sources: list[object] = Field(default_factory=list)
 
 
+class RAGChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    question: str
+    history: list[HistoryTurn] = Field(default_factory=list, max_length=10)
+    document_ids: list[str] | None = Field(default=None, max_length=50)
+
+    @field_validator("question", mode="before")
+    @classmethod
+    def validate_question(cls, value: object) -> str:
+        return validate_text(value)
+
+    @field_validator("document_ids", mode="before")
+    @classmethod
+    def validate_document_ids(cls, value: object) -> object:
+        if value is None:
+            return None
+        if not isinstance(value, list):
+            raise ValueError("document_ids debe ser una lista.")
+        if any(not isinstance(item, str) or not item.strip() for item in value):
+            raise ValueError("Cada document_id debe ser texto no vacío.")
+        return [item.strip() for item in value]
+
+
+class RAGSource(BaseModel):
+    id: str
+    document: str
+    page: str
+    similarity: float
+
+
+class RAGChatResponse(BaseModel):
+    answer: str
+    abstained: bool
+    sources_retrieved: list[RAGSource]
+    sources_cited: list[RAGSource]
+
+
 class ErrorDetail(BaseModel):
     code: str
     message: str
