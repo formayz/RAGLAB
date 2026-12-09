@@ -75,6 +75,26 @@ class RagApiTests(unittest.TestCase):
         self.assertNotIn("[F99]", body["answer"])
         self.assertIn("No existe evidencia suficiente", body["answer"])
 
+    def test_abstention_does_not_claim_retrieved_sources_were_used(self):
+        async def fake_generate(model, payload, context):
+            return (
+                "No existe evidencia suficiente en los fragmentos recuperados. "
+                "Fuentes usadas: " + ", ".join(f"[F{index}]" for index in range(1, 11))
+            )
+
+        with patch("api.routes.retrieve_chunks", return_value=make_chunks()), patch(
+            "api.routes.generate_rag_answer", side_effect=fake_generate
+        ):
+            response = self.client.post("/api/rag/chat", json={"question": "consulta ajena"})
+
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertTrue(body["abstained"])
+        self.assertEqual(body["sources_cited"], [])
+        self.assertEqual(len(body["sources_retrieved"]), 10)
+        self.assertNotIn("Fuentes usadas", body["answer"])
+        self.assertNotRegex(body["answer"], r"\[F\d+\]")
+
     def test_mixed_valid_and_invalid_citations_abstain_conservatively(self):
         async def fake_generate(model, payload, context):
             return "Afirmación con [F1] y referencia inventada [F99]."

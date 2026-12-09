@@ -137,5 +137,8 @@ def validate_citations(answer: str, sources: list[dict[str, Any]]) -> tuple[str,
         answer = "No existe evidencia suficiente en los fragmentos recuperados."
         abstained = True
         valid_ids.clear()
+    elif abstained:
+        answer = "No existe evidencia suficiente en los fragmentos recuperados."
+        valid_ids.clear()
     cited = [source for source in sources if source["id"] in valid_ids]
     return answer, cited, abstained
