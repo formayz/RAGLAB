@@ -1,0 +1,69 @@
+
+{
+    "agent": {
+        "id": "ppa",
+        "name": "Agente especializado en Peste Porcina Africana",
+        "version": "1.0.0",
+        "language": "es",
+        "human_decision_required": true
+    },
+    "embedding": {
+        "model_name": "intfloat/multilingual-e5-base",
+        "device": "cpu",
+        "dimension": 768,
+        "normalize_embeddings": true,
+        "local_files_only": true,
+        "query_prefix": "query: ",
+        "passage_prefix": "passage: ",
+        "batch_size": 4
+    },
+    "deeplake": {
+        "dataset_path": "deeplake_db/ppa_docling_e5",
+        "read_only": true,
+        "overwrite": false
+    },
+    "retrieval": {
+        "k": 10,
+        "similarity_metric": "cosine",
+        "exclude_references": true,
+        "excluded_sections": [
+            "References"
+        ],
+        "minimum_similarity": null
+    },
+    "prompts": {
+        "master_path": "prompts/prompt_maestro_ppa_v3.md",
+        "operational_path": "prompts/prompt_operativo_ppa.md",
+        "use_operational_prompt": true,
+        "use_master_prompt_at_runtime": false
+    },
+    "validation": {
+        "structural": {
+            "enabled": true,
+            "normalize_citations": true,
+            "block_invalid_citations": true
+        },
+        "numeric": {
+            "enabled": true,
+            "require_cited_evidence": true,
+            "flag_unsupported_values": true
+        },
+        "semantic": {
+            "enabled": false,
+            "model_name": null,
+            "device": "cpu"
+        }
+    },
+    "response": {
+        "include_sources": true,
+        "include_page": true,
+        "include_similarity": true,
+        "include_section": true,
+        "include_element_type": true,
+        "include_validation_status": true,
+        "include_warnings": true,
+        "allow_partial_evidence": true,
+        "abstention_message": "No existe evidencia suficiente en los fragmentos recuperados.",
+        "claim_semantic_verification": false
+    }
+}
