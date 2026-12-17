@@ -173,9 +173,29 @@ class TestPPARagWrapper(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.abstained)
 
         self.assertEqual(
-            result.validation.structural.status,
-            "invalid",
+            result.validation.citation_repair.status,
+            "blocked",
         )
+        self.assertFalse(result.validation.citation_repair.repaired)
+        self.assertTrue(result.validation.citation_repair.errors)
+        self.assertTrue(
+            any(
+                "F99" in error
+                for error in result.validation.citation_repair.errors
+            )
+        )
+        self.assertEqual(
+            result.validation.structural.status,
+            "not_evaluated",
+        )
+        self.assertEqual(
+            result.validation.numeric.status,
+            "not_evaluated",
+        )
+        self.assertFalse(
+            result.validation.citation_repair.semantic_verified
+        )
+        self.assertTrue(result.human_review_required)
 
         self.assertEqual(
             result.sources_cited,
@@ -541,6 +561,75 @@ class TestPPARagWrapper(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(
             result.human_review_required
         )
+
+
+
+    async def test_citation_repair_not_required(self):
+        answer = (
+            "La razon de tasas fue 1.15 [F1]."
+            "\n\nFuentes usadas: [F1]"
+        )
+        self.set_model_answer(answer)
+        result = await run_ppa_rag(self.request, model=self.model)
+
+        self.assertEqual(
+            result.validation.citation_repair.status,
+            "not_required",
+        )
+        self.assertFalse(result.validation.citation_repair.repaired)
+        self.assertEqual(result.answer, answer)
+        self.assertFalse(result.semantic_verified)
+        self.model.ainvoke.assert_awaited_once()
+
+    async def test_citation_footer_repaired(self):
+        self.set_model_answer(
+            "La razon de tasas fue 1.15 [F1]."
+            "\n\nFuentes usadas: []"
+        )
+        result = await run_ppa_rag(self.request, model=self.model)
+
+        self.assertEqual(result.status, "requires_review")
+        repair = result.validation.citation_repair
+        self.assertEqual(repair.status, "repaired")
+        self.assertTrue(repair.repaired)
+        self.assertTrue(repair.actions)
+        self.assertEqual(repair.body_ids, ["F1"])
+        self.assertEqual(repair.final_ids, ["F1"])
+        self.assertFalse(repair.semantic_verified)
+        self.assertEqual(
+            result.validation.structural.status,
+            "structurally_valid",
+        )
+        self.assertEqual(
+            result.validation.numeric.status,
+            "numeric_matches_found",
+        )
+        self.assertEqual(
+            [source.id for source in result.sources_cited],
+            ["F1"],
+        )
+        self.assertTrue(result.human_review_required)
+        self.model.ainvoke.assert_awaited_once()
+
+    async def test_repaired_citation_numeric_review(self):
+        self.set_model_answer(
+            "La razon de tasas fue 9.99 [F1]."
+            "\n\nFuentes usadas: []"
+        )
+        result = await run_ppa_rag(self.request, model=self.model)
+
+        self.assertEqual(
+            result.validation.citation_repair.status,
+            "repaired",
+        )
+        self.assertEqual(
+            result.validation.numeric.status,
+            "requires_review",
+        )
+        self.assertEqual(result.status, "requires_review")
+        self.assertTrue(result.human_review_required)
+        self.assertFalse(result.semantic_verified)
+        self.model.ainvoke.assert_awaited_once()
 
 
 if __name__ == "__main__":

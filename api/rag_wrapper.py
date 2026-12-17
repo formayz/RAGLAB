@@ -40,11 +40,14 @@ from api.rag_validator import (
 from api.rag_evidence_validator import (
     validate_numeric_evidence,
 )
-
+from api.rag_citation_repair import (
+    repair_citations,
+)
 from api.rag_schemas_ppa import (
     PPAAgentInfo,
     PPAModelInfo,
     PPASource,
+    PPACitationRepair,
     PPAStructuralValidation,
     PPANumericValidation,
     PPASemanticValidation,
@@ -329,12 +332,56 @@ async def run_ppa_rag(
 
         model_info.actual_model = actual_model
 
-        stage = "structural_validation"
 
-        structural = validate_structure(
+        stage = "citation_repair"
+
+        repair = repair_citations(
             raw_answer,
             sources,
         )
+
+        validation.citation_repair = PPACitationRepair(
+            status=repair.status,
+            repaired=repair.repaired,
+            actions=repair.actions,
+            errors=repair.errors,
+            warnings=repair.warnings,
+            body_ids=repair.body_ids,
+            declared_ids=repair.declared_ids,
+            final_ids=repair.final_ids,
+            semantic_verified=False,
+        )
+
+        warnings.extend(repair.warnings)
+
+        if repair.status == "blocked":
+
+            return PPARAGResponse(
+                answer=(
+                    "La respuesta generada fue bloqueada "
+                    "porque no superó los controles "
+                    "formales de citación."
+                ),
+                abstained=False,
+                status="blocked",
+                sources_retrieved=sources,
+                sources_cited=[],
+                agent=agent_info,
+                model=model_info,
+                validation=validation,
+                warnings=list(dict.fromkeys(warnings)),
+                error_code="invalid_response_structure",
+                semantic_verified=False,
+                human_review_required=True,
+            )
+
+        stage = "structural_validation"
+
+        structural = validate_structure(
+            repair.answer,
+            sources,
+        )
+
 
         validation.structural = (
             PPAStructuralValidation(
@@ -402,7 +449,8 @@ async def run_ppa_rag(
         )
 
         requires_review = (
-            numeric.status == "requires_review"
+            repair.repaired
+            or numeric.status == "requires_review"
             or any(
                 "listado final de fuentes" in warning
                 or "abstención parcial" in warning

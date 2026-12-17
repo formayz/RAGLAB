@@ -109,9 +109,42 @@ class PPASemanticValidation(BaseModel):
     )
 
 
+class PPACitationRepair(BaseModel):
+    """Registro auditable de la reparación formal de citas."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal[
+        "not_evaluated",
+        "not_required",
+        "repaired",
+        "blocked",
+    ] = "not_evaluated"
+
+    repaired: bool = False
+
+    actions: list[str] = Field(default_factory=list)
+
+    errors: list[str] = Field(default_factory=list)
+
+    warnings: list[str] = Field(default_factory=list)
+
+    body_ids: list[str] = Field(default_factory=list)
+
+    declared_ids: list[str] = Field(default_factory=list)
+
+    final_ids: list[str] = Field(default_factory=list)
+
+    semantic_verified: Literal[False] = False
+
+
+
 class PPAValidationReport(BaseModel):
     """Consolidación de los controles de validación."""
 
+    citation_repair: PPACitationRepair = Field(
+        default_factory=PPACitationRepair
+    )
     structural: PPAStructuralValidation = Field(
         default_factory=PPAStructuralValidation
     )
