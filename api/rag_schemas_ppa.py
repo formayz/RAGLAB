@@ -41,6 +41,12 @@ NumericFindingStatus = Literal[
     "numeric_match",
     "numeric_not_found",
     "uncited_numeric_value",
+    "operator_mismatch",
+    "statistical_measure_mismatch",
+    "confidence_interval_mismatch",
+    "unit_mismatch",
+    "effect_direction_mismatch",
+    "statistical_context_unverified",
 ]
 
 
