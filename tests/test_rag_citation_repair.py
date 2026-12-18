@@ -448,6 +448,255 @@ class TestCitationRepair(unittest.TestCase):
         self.assertFalse(result.repaired)
 
 
+
+
+    # 26. Encabezado alternativo: utilizadas.
+
+    def test_footer_utilizadas(self):
+        answer = (
+            "Existe evidencia [F1].\n\n"
+            "Fuentes utilizadas: [F1]"
+        )
+        result = repair_citations(answer, self.sources)
+
+        self.assertEqual(result.status, "repaired")
+        self.assertTrue(result.repaired)
+        self.assertEqual(result.final_ids, ["F1"])
+        self.assertTrue(
+            result.answer.endswith("Fuentes usadas: [F1]")
+        )
+
+    # 27. Otras variantes de encabezados.
+
+    def test_footer_other_variants(self):
+        for header in (
+            "Fuentes consultadas:",
+            "Fuentes citadas:",
+            "Fuentes empleadas:",
+        ):
+            with self.subTest(header=header):
+                answer = (
+                    "Existe evidencia [F1].\n\n"
+                    + header + " [F1]"
+                )
+                result = repair_citations(
+                    answer, self.sources
+                )
+                self.assertEqual(result.status, "repaired")
+                self.assertTrue(
+                    result.answer.endswith(
+                        "Fuentes usadas: [F1]"
+                    )
+                )
+
+    # 28. Encabezados Markdown.
+
+    def test_footer_markdown_bold(self):
+        for header in (
+            "**Fuentes utilizadas:**",
+            "**Fuentes utilizadas**:",
+        ):
+            with self.subTest(header=header):
+                answer = (
+                    "Existe evidencia [F1].\n\n"
+                    + header + " [F1]"
+                )
+                result = repair_citations(
+                    answer, self.sources
+                )
+                self.assertEqual(result.status, "repaired")
+                self.assertNotIn("**", result.answer)
+                self.assertTrue(
+                    result.answer.endswith(
+                        "Fuentes usadas: [F1]"
+                    )
+                )
+
+    # 29. Encabezados en mayusculas.
+
+    def test_footer_uppercase(self):
+        answer = (
+            "Existe evidencia [F1].\n\n"
+            "FUENTES UTILIZADAS: [F1]"
+        )
+        result = repair_citations(answer, self.sources)
+
+        self.assertEqual(result.status, "repaired")
+        self.assertIn("Fuentes usadas:", result.answer)
+
+    # 30. Espacios adicionales.
+
+    def test_footer_extra_spaces(self):
+        answer = (
+            "Existe evidencia [F1].\n\n"
+            "Fuentes   utilizadas  : [F1]"
+        )
+        result = repair_citations(answer, self.sources)
+
+        self.assertEqual(result.status, "repaired")
+        self.assertIn("Fuentes usadas:", result.answer)
+
+    # 31. Multiples encabezados diferentes.
+
+    def test_mixed_duplicate_footers(self):
+        answer = (
+            "Existe evidencia [F1].\n\n"
+            "Fuentes usadas: [F1]\n\n"
+            "Fuentes utilizadas: [F1]"
+        )
+        result = repair_citations(answer, self.sources)
+
+        self.assertEqual(result.status, "blocked")
+        self.assertTrue(result.errors)
+        self.assertFalse(result.repaired)
+
+    # 32. Referencia desconocida en encabezado alternativo.
+
+    def test_unknown_reference_alternative_footer(self):
+        answer = (
+            "Existe evidencia [F1].\n\n"
+            "Fuentes utilizadas: [F1], [F99]"
+        )
+        result = repair_citations(answer, self.sources)
+
+        self.assertEqual(result.status, "blocked")
+        self.assertTrue(result.errors)
+
+    # 33. Texto adicional no permitido.
+
+    def test_alternative_footer_invalid_text(self):
+        answer = (
+            "Existe evidencia [F1].\n\n"
+            "Fuentes utilizadas: [F1], informacion externa."
+        )
+        result = repair_citations(answer, self.sources)
+
+        self.assertEqual(result.status, "blocked")
+        self.assertTrue(result.errors)
+
+    # 34. Abstencion con encabezado alternativo.
+
+    def test_abstention_alternative_footer(self):
+        answer = (
+            ABSTENTION_MESSAGE
+            + "\n\nFuentes utilizadas: []"
+        )
+        result = repair_citations(answer, self.sources)
+
+        self.assertEqual(result.status, "repaired")
+        self.assertTrue(result.repaired)
+        self.assertEqual(result.final_ids, [])
+        self.assertTrue(
+            result.answer.endswith("Fuentes usadas: []")
+        )
+
+        validation = validate_structure(
+            result.answer, self.sources
+        )
+
+        self.assertEqual(validation.status, "abstained")
+
+    # 35. Abstencion con referencias indebidas.
+
+    def test_abstention_alternative_footer_with_citations(self):
+        answer = (
+            ABSTENTION_MESSAGE
+            + "\n\nFuentes utilizadas: [F1]"
+        )
+        result = repair_citations(answer, self.sources)
+
+        self.assertEqual(result.status, "blocked")
+        self.assertTrue(result.errors)
+
+    # 36. Abstencion con texto adicional.
+
+    def test_abstention_alternative_footer_with_text(self):
+        answer = (
+            ABSTENTION_MESSAGE
+            + "\n\nFuentes utilizadas: informacion externa"
+        )
+        result = repair_citations(answer, self.sources)
+
+        self.assertEqual(result.status, "blocked")
+        self.assertTrue(result.errors)
+
+    # 37. Expresion dentro de una afirmacion.
+
+    def test_footer_expression_inside_sentence(self):
+        answer = (
+            "El estudio describe las fuentes utilizadas: "
+            "registros epidemiologicos [F1]."
+        )
+        result = repair_citations(answer, self.sources)
+
+        self.assertEqual(result.status, "not_required")
+        self.assertEqual(result.answer, answer)
+        self.assertTrue(result.warnings)
+
+    # 38. Normalizacion y reconstruccion simultaneas.
+
+    def test_alternative_footer_reconstruction(self):
+        answer = (
+            "Primera asociacion [F2]. "
+            "Segunda asociacion [F1].\n\n"
+            "**Fuentes utilizadas:** [F3]"
+        )
+        result = repair_citations(answer, self.sources)
+
+        self.assertEqual(result.status, "repaired")
+        self.assertEqual(result.body_ids, ["F2", "F1"])
+        self.assertEqual(result.declared_ids, ["F3"])
+        self.assertEqual(result.final_ids, ["F2", "F1"])
+        self.assertGreaterEqual(len(result.actions), 2)
+        self.assertTrue(
+            result.answer.endswith(
+                "Fuentes usadas: [F2], [F1]"
+            )
+        )
+
+    # 39. Preservacion del contenido y trazabilidad.
+
+    def test_alternative_footer_scientific_preservation(self):
+        body = (
+            "La estimacion fue 1.15 "
+            "(IC 95 %: 1.08-1.22; p < 0.0001) [F1]."
+        )
+
+        answer = body + "\n\nFuentes utilizadas: [F1]"
+
+        result = repair_citations(answer, self.sources)
+
+        repaired_body, _ = split_answer_and_sources(
+            result.answer
+        )
+
+        self.assertEqual(result.status, "repaired")
+        self.assertEqual(repaired_body, body)
+        self.assertEqual(result.original_answer, answer)
+        self.assertTrue(result.actions)
+        self.assertFalse(result.semantic_verified)
+
+    # 40. Idempotencia de la reparacion.
+
+    def test_footer_repair_idempotent(self):
+        answer = (
+            "Existe evidencia [F1].\n\n"
+            "**FUENTES UTILIZADAS:** [F1]"
+        )
+
+        first = repair_citations(answer, self.sources)
+
+        second = repair_citations(
+            first.answer, self.sources
+        )
+
+        self.assertEqual(first.status, "repaired")
+        self.assertEqual(second.status, "not_required")
+        self.assertEqual(first.answer, second.answer)
+        self.assertFalse(second.repaired)
+        self.assertEqual(second.actions, [])
+
+
 if __name__ == "__main__":
 
     unittest.main()

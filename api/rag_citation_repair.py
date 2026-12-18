@@ -18,7 +18,10 @@ from typing import Any
 from api.rag_validator import (
     ABSTENTION_MESSAGE,
     CITATION_PATTERN,
+    VALID_FOOTER_PATTERN,
+    find_source_footers,
     normalize_citations,
+    normalize_source_footer,
     split_answer_and_sources,
     validate_structure,
 )
@@ -40,15 +43,6 @@ AMBIGUOUS_REFERENCE_PATTERN = re.compile(
     r"|\([^)\n]*\bF\d+[^)\n]*\)"
 )
 
-FOOTER_PATTERN = re.compile(
-    r"Fuentes\s+usadas\s*:",
-    flags=re.IGNORECASE,
-)
-
-VALID_FOOTER_PATTERN = re.compile(
-    r"\s*\[F\d+\]"
-    r"(?:\s*[,;]?\s*\[F\d+\])*\s*"
-)
 
 
 @dataclass
@@ -156,7 +150,7 @@ def repair_citations(
 
     # No interpretar respuestas con varios listados finales.
 
-    if len(FOOTER_PATTERN.findall(original)) > 1:
+    if len(find_source_footers(original)) > 1:
 
         result.status = "blocked"
 
@@ -189,6 +183,16 @@ def repair_citations(
         result.actions.append(
             "Normalización de citas agrupadas explícitas."
         )
+
+    canonical = normalize_source_footer(grouped)
+
+    if canonical != grouped:
+
+        result.actions.append(
+            "Normalizacion del encabezado del listado de fuentes."
+        )
+
+    grouped = canonical
 
     body, declared_sources = (
         split_answer_and_sources(grouped)
@@ -259,9 +263,46 @@ def repair_citations(
 
             return result
 
-        result.status = "not_required"
+        validation = validate_structure(
+            grouped,
+            sources,
+        )
 
-        result.answer = original
+        if validation.status != "abstained":
+
+            result.status = "blocked"
+
+            result.errors.extend(
+                validation.errors
+            )
+
+            result.warnings.extend(
+                validation.warnings
+            )
+
+            return result
+
+        result.answer = grouped
+
+        result.repaired = bool(result.actions)
+
+        result.status = (
+            "repaired"
+            if result.repaired
+            else "not_required"
+        )
+
+        result.warnings.extend(
+            validation.warnings
+        )
+
+        if result.repaired:
+
+            result.warnings.append(
+                "Se normalizo exclusivamente el formato "
+                "de la abstencion. No se certifico "
+                "su correspondencia semantica."
+            )
 
         return result
 

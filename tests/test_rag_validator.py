@@ -195,5 +195,175 @@ class RagValidatorTests(unittest.TestCase):
         )
 
 
+
+
+    # Pruebas adicionales de encabezados y seguridad.
+
+    def test_footer_utilizadas(self):
+        answer = (
+            "Existe evidencia [F2].\n\n"
+            "Fuentes utilizadas: [F2]"
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "structurally_valid")
+        self.assertIn("Fuentes usadas:", result.answer)
+
+    def test_footer_consultadas(self):
+        answer = (
+            "Existe evidencia [F2].\n\n"
+            "Fuentes consultadas: [F2]"
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "structurally_valid")
+        self.assertIn("Fuentes usadas:", result.answer)
+
+    def test_footer_citadas(self):
+        answer = (
+            "Existe evidencia [F2].\n\n"
+            "Fuentes citadas: [F2]"
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "structurally_valid")
+        self.assertIn("Fuentes usadas:", result.answer)
+
+    def test_footer_empleadas(self):
+        answer = (
+            "Existe evidencia [F2].\n\n"
+            "Fuentes empleadas: [F2]"
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "structurally_valid")
+        self.assertIn("Fuentes usadas:", result.answer)
+
+    def test_footer_markdown_bold(self):
+        for header in (
+            "**Fuentes utilizadas:**",
+            "**Fuentes utilizadas**:",
+        ):
+            with self.subTest(header=header):
+                answer = (
+                    "Existe evidencia [F2].\n\n"
+                    + header + " [F2]"
+                )
+                result = validate_structure(
+                    answer, self.sources
+                )
+                self.assertEqual(
+                    result.status, "structurally_valid"
+                )
+                self.assertNotIn("**", result.answer)
+                self.assertIn(
+                    "Fuentes usadas:", result.answer
+                )
+
+    def test_footer_uppercase(self):
+        answer = (
+            "Existe evidencia [F2].\n\n"
+            "FUENTES UTILIZADAS: [F2]"
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "structurally_valid")
+        self.assertIn("Fuentes usadas:", result.answer)
+
+    def test_footer_extra_spaces(self):
+        answer = (
+            "Existe evidencia [F2].\n\n"
+            "Fuentes   utilizadas  : [F2]"
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "structurally_valid")
+        self.assertIn("Fuentes usadas:", result.answer)
+
+    def test_multiple_different_footers(self):
+        answer = (
+            "Existe evidencia [F2].\n\n"
+            "Fuentes usadas: [F2]\n\n"
+            "Fuentes utilizadas: [F2]"
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "invalid")
+        self.assertTrue(result.errors)
+
+    def test_abstention_alternative_footer(self):
+        answer = (
+            ABSTENTION_MESSAGE
+            + "\n\nFuentes utilizadas: []"
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "abstained")
+        self.assertTrue(result.abstained)
+        self.assertEqual(result.sources_cited, [])
+
+    def test_abstention_footer_with_extra_text(self):
+        answer = (
+            ABSTENTION_MESSAGE
+            + "\n\nFuentes utilizadas: informacion externa"
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "invalid")
+        self.assertTrue(result.errors)
+
+    def test_unknown_reference_alternative_footer(self):
+        answer = (
+            "Existe evidencia [F2].\n\n"
+            "Fuentes utilizadas: [F2], [F99]"
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "invalid")
+        self.assertTrue(result.errors)
+
+    def test_footer_expression_inside_sentence(self):
+        answer = (
+            "El estudio describe las fuentes utilizadas: "
+            "registros epidemiologicos [F2]."
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "structurally_valid")
+        self.assertEqual(result.answer, answer)
+        self.assertTrue(
+            any(
+                "listado final" in warning
+                for warning in result.warnings
+            )
+        )
+
+    def test_footer_invalid_extra_content(self):
+        answer = (
+            "Existe evidencia [F2].\n\n"
+            "Fuentes utilizadas: [F2], informacion externa."
+        )
+        result = validate_structure(answer, self.sources)
+        self.assertEqual(result.status, "invalid")
+        self.assertTrue(result.errors)
+
+    def test_footer_scientific_content_preserved(self):
+        from api.rag_validator import split_answer_and_sources
+
+        body = (
+            "La estimacion fue 1.15 "
+            "(IC 95 %: 1.08-1.22; p < 0.0001) [F2]."
+        )
+        answer = body + "\n\nFuentes utilizadas: [F2]"
+        result = validate_structure(answer, self.sources)
+        validated_body, _ = split_answer_and_sources(
+            result.answer
+        )
+        self.assertEqual(result.status, "structurally_valid")
+        self.assertEqual(validated_body, body)
+        self.assertFalse(result.semantic_verified)
+
+    def test_footer_normalization_idempotent(self):
+        from api.rag_validator import normalize_source_footer
+
+        answer = (
+            "Existe evidencia [F2].\n\n"
+            "**FUENTES UTILIZADAS:** [F2]"
+        )
+        first = normalize_source_footer(answer)
+        second = normalize_source_footer(first)
+        self.assertEqual(first, second)
+        self.assertIn("Fuentes usadas:", first)
+
+
 if __name__ == "__main__":
     unittest.main()
