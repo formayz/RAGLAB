@@ -1,4 +1,3 @@
-
 {
     "agent": {
         "id": "ppa",
@@ -29,7 +28,16 @@
         "excluded_sections": [
             "References"
         ],
-        "minimum_similarity": null
+        "minimum_similarity": null,
+        "table_expansion": {
+            "enabled": true,
+            "max_tables": 2,
+            "max_additional_chunks": 8,
+            "include_all_parts": true,
+            "preserve_headers": true,
+            "include_notes": true,
+            "deduplicate": true
+        }
     },
     "prompts": {
         "master_path": "prompts/prompt_maestro_ppa_v3.md",

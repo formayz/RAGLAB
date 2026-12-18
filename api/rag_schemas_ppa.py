@@ -52,6 +52,27 @@ class PPASource(RAGSource):
     chunk_id: str | None = None
     pages: list[int] = Field(default_factory=list)
 
+    retrieval_method: Literal[
+        "vector",
+        "table_expansion",
+    ] | None = None
+
+    element_id: str | None = None
+
+    table_part: int | None = Field(
+        default=None,
+        ge=1
+    )
+
+    table_parts: int | None = Field(
+        default=None,
+        ge=1
+    )
+
+    header_restored: bool = False
+
+    expansion_anchor_id: str | None = None
+
 
 class PPANumericFinding(BaseModel):
     """Resultado individual de la comprobación numérica."""

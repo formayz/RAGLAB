@@ -127,6 +127,18 @@ def prepare_ppa_sources(
                 else None
             ),
             "pages": metadata.get("pages") or [],
+            "retrieval_method": metadata.get(
+                "retrieval_method"
+            ),
+            "element_id": metadata.get("element_id"),
+            "table_part": metadata.get("table_part"),
+            "table_parts": metadata.get("table_parts"),
+            "header_restored": metadata.get(
+                "header_restored", False
+            ),
+            "expansion_anchor_id": metadata.get(
+                "expansion_anchor_id"
+            ),
         }
 
         validated_source = PPASource(**enriched)

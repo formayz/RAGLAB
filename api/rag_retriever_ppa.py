@@ -11,6 +11,11 @@ import deeplake
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
+from api.rag_table_expansion import (
+    expand_table_context,
+    validate_expansion_config,
+)
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = PROJECT_ROOT / "config_ppa.json"
@@ -36,6 +41,10 @@ class PPACorpusRetriever:
         emb_cfg = config["embedding"]
         dl_cfg = config["deeplake"]
         ret_cfg = config["retrieval"]
+
+        self.table_expansion_config = validate_expansion_config(
+            ret_cfg.get("table_expansion")
+        )
 
         self.model_name = emb_cfg["model_name"]
         self.dimension = int(emb_cfg["dimension"])
@@ -288,6 +297,9 @@ class PPACorpusRetriever:
         )
 
         results = []
+        corpus_chunks = []
+
+        expansion_enabled = self.table_expansion_config["enabled"]
 
         for raw_index in ranking:
 
@@ -312,14 +324,27 @@ class PPACorpusRetriever:
             ):
                 continue
 
-            results.append({
+            chunk = {
                 "text": self.texts[index],
                 "score": score,
                 "metadata": deepcopy(metadata)
-            })
+            }
 
-            if len(results) >= top_k:
+            if len(results) < top_k:
+                results.append(chunk)
+
+            if expansion_enabled:
+                corpus_chunks.append(chunk)
+
+            elif len(results) >= top_k:
                 break
+
+        if expansion_enabled:
+            return expand_table_context(
+                retrieved_chunks=results,
+                corpus_chunks=corpus_chunks,
+                config=self.table_expansion_config,
+            )
 
         return results
 
