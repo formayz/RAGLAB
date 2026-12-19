@@ -73,5 +73,18 @@
         "allow_partial_evidence": true,
         "abstention_message": "No existe evidencia suficiente en los fragmentos recuperados.",
         "claim_semantic_verification": false
+    },
+    "context_budget": {
+        "enabled": true,
+        "tokenizer": "cl100k_base",
+        "count_is_estimated": true,
+        "max_total_tokens": 18432,
+        "max_prompt_tokens": 4096,
+        "max_evidence_tokens": 8192,
+        "max_question_history_tokens": 1024,
+        "reserved_output_tokens": 4096,
+        "safety_margin_tokens": 1024,
+        "preserve_complete_chunks": true,
+        "preserve_table_groups": true
     }
 }

@@ -21,7 +21,7 @@ from langchain_core.messages import (
     SystemMessage,
 )
 
-from api.config import load_model_settings
+from api.config import ModelSettings, load_model_settings
 from api.model import create_model
 from api.schemas import RAGChatRequest
 
@@ -31,6 +31,11 @@ from api.rag_retriever_ppa import (
 )
 
 from api.rag_service import prepare_sources_and_context
+
+from api.rag_context_budget import (
+    apply_context_budget,
+    validate_budget_config,
+)
 
 from api.rag_validator import (
     ABSTENTION_MESSAGE,
@@ -150,6 +155,35 @@ def prepare_ppa_sources(
     return enriched_sources, context
 
 
+def build_ppa_system_prompt(prompt: str) -> str:
+    return (
+        prompt
+        + "\n\nREGLA DE CONTEXTO CONVERSACIONAL:\n"
+        "El historial sirve únicamente para comprender "
+        "la conversación. No constituye evidencia "
+        "científica ni autoriza reutilizar citas "
+        "de respuestas anteriores. Utiliza únicamente "
+        "las fuentes recuperadas en esta solicitud."
+    )
+
+
+EVIDENCE_PREFIX = "FRAGMENTOS DOCUMENTALES RECUPERADOS:\n"
+QUESTION_PREFIX = "\n\nPREGUNTA ACTUAL DEL USUARIO:\n"
+
+
+def build_question_history(request: RAGChatRequest) -> str:
+    parts = []
+
+    for turn in request.history:
+        parts.extend([turn.user, turn.assistant])
+
+    parts.append(EVIDENCE_PREFIX)
+    parts.append(QUESTION_PREFIX)
+    parts.append(request.question)
+
+    return "\n".join(parts)
+
+
 async def generate_ppa_answer(
     model: Any,
     request: RAGChatRequest,
@@ -160,24 +194,14 @@ async def generate_ppa_answer(
 
     messages = [
         SystemMessage(
-            content=(
-                prompt
-                + "\n\nREGLA DE CONTEXTO CONVERSACIONAL:\n"
-                "El historial sirve únicamente para comprender "
-                "la conversación. No constituye evidencia "
-                "científica ni autoriza reutilizar citas "
-                "de respuestas anteriores. Utiliza únicamente "
-                "las fuentes recuperadas en esta solicitud."
-            )
+            content=build_ppa_system_prompt(prompt)
         )
     ]
 
     for turn in request.history:
-
         messages.append(
             HumanMessage(content=turn.user)
         )
-
         messages.append(
             AIMessage(content=turn.assistant)
         )
@@ -185,27 +209,117 @@ async def generate_ppa_answer(
     messages.append(
         HumanMessage(
             content=(
-                "FRAGMENTOS DOCUMENTALES RECUPERADOS:\n"
-                f"{context}\n\n"
-                "PREGUNTA ACTUAL DEL USUARIO:\n"
-                f"{request.question}"
+                EVIDENCE_PREFIX
+                + context
+                + QUESTION_PREFIX
+                + request.question
             )
         )
     )
 
-    response = await model.ainvoke(messages)
-
-    content = response.content
-
-    if not isinstance(content, str) or not content.strip():
-        raise ValueError(
-            "El proveedor devolvió una respuesta "
-            "vacía o no textual."
+    try:
+        response = await model.ainvoke(messages)
+    except Exception as exc:
+        logger.error(
+            "Diagnostico PPA: PROVIDER_INVOCATION_ERROR; "
+            "exception_type=%s",
+            type(exc).__name__,
         )
+        raise
 
     metadata = (
         getattr(response, "response_metadata", {}) or {}
     )
+
+    finish_reason = metadata.get("finish_reason")
+
+    diagnostic_model = (
+        metadata.get("model_name")
+        or metadata.get("model")
+    )
+
+    usage = getattr(response, "usage_metadata", None)
+    usage = usage if isinstance(usage, dict) else {}
+
+    provider_usage = metadata.get("token_usage")
+    provider_usage = (
+        provider_usage
+        if isinstance(provider_usage, dict)
+        else {}
+    )
+
+    output_details = usage.get("output_token_details")
+    output_details = (
+        output_details
+        if isinstance(output_details, dict)
+        else {}
+    )
+
+    completion_details = provider_usage.get(
+        "completion_tokens_details"
+    )
+    completion_details = (
+        completion_details
+        if isinstance(completion_details, dict)
+        else {}
+    )
+
+    input_tokens = usage.get(
+        "input_tokens",
+        provider_usage.get("prompt_tokens"),
+    )
+
+    output_tokens = usage.get(
+        "output_tokens",
+        provider_usage.get("completion_tokens"),
+    )
+
+    reasoning_tokens = output_details.get(
+        "reasoning",
+        completion_details.get("reasoning_tokens"),
+    )
+
+    diagnostic_content = getattr(response, "content", None)
+
+    visible_chars = (
+        len(diagnostic_content)
+        if isinstance(diagnostic_content, str)
+        else None
+    )
+
+    if finish_reason in (
+        "length",
+        "max_tokens",
+        "max_output_tokens",
+    ):
+        logger.error(
+            "Diagnostico PPA: OUTPUT_TRUNCATED; "
+            "finish_reason=%s; model=%s; "
+            "input_tokens=%s; output_tokens=%s; "
+            "reasoning_tokens=%s; visible_chars=%s",
+            finish_reason,
+            diagnostic_model,
+            input_tokens,
+            output_tokens,
+            reasoning_tokens,
+            visible_chars,
+        )
+        raise ValueError(
+            "Respuesta truncada por el limite de generacion."
+        )
+
+    content = response.content
+
+    if not isinstance(content, str) or not content.strip():
+        logger.error(
+            "Diagnostico PPA: INVALID_OUTPUT; "
+            "content_type=%s; empty_text=%s",
+            type(content).__name__,
+            isinstance(content, str) and not content.strip(),
+        )
+        raise ValueError(
+            "El proveedor devolvio una respuesta vacia o no textual."
+        )
 
     actual_model = (
         metadata.get("model_name")
@@ -235,6 +349,9 @@ async def run_ppa_rag(
     try:
 
         config = load_ppa_config()
+
+        budget_config = config["context_budget"]
+        validate_budget_config(budget_config)
 
         agent_info = PPAAgentInfo(
             **config["agent"]
@@ -302,6 +419,35 @@ async def run_ppa_rag(
                 ],
             )
 
+        stage = "context_budget"
+
+        budget_result = apply_context_budget(
+            chunks=chunks,
+            prompt=build_ppa_system_prompt(prompt),
+            question_history=build_question_history(request),
+            config=budget_config,
+            render_context=lambda items: prepare_ppa_sources(items)[1],
+        )
+
+        chunks = budget_result.selected_chunks
+
+        warnings.extend(budget_result.warnings)
+
+        warnings.append(
+            "Presupuesto estimado de contexto: "
+            f"recuperados={budget_result.retrieved_count}; "
+            f"seleccionados={budget_result.selected_count}; "
+            f"excluidos={budget_result.excluded_count}; "
+            f"prompt={budget_result.prompt_tokens}; "
+            f"pregunta_historial={budget_result.question_history_tokens}; "
+            f"evidencia={budget_result.evidence_tokens}; "
+            f"entrada={budget_result.estimated_input_tokens}; "
+            f"reserva_salida={budget_result.reserved_output_tokens}; "
+            f"margen={budget_result.safety_margin_tokens}; "
+            f"total={budget_result.estimated_total_tokens}; "
+            f"limite={budget_result.max_total_tokens}."
+        )
+
         stage = "source_preparation"
 
         sources, context = prepare_ppa_sources(
@@ -312,7 +458,13 @@ async def run_ppa_rag(
 
         if model is None:
 
-            settings = load_model_settings()
+            base_settings = load_model_settings()
+
+            settings = ModelSettings(
+                api_key=base_settings.api_key,
+                api_base=base_settings.api_base,
+                model="google/gemma-4-31b-it:free",
+            )
 
             model_info.requested_model = settings.model
 
@@ -330,6 +482,13 @@ async def run_ppa_rag(
                 model_info.requested_model = (
                     requested_model
                 )
+
+        stage = "model_binding"
+
+        if budget_config["enabled"]:
+            model = model.bind(
+                max_tokens=budget_config["reserved_output_tokens"]
+            )
 
         stage = "generation"
 
@@ -461,7 +620,9 @@ async def run_ppa_rag(
         )
 
         requires_review = (
-            repair.repaired
+            budget_result.excluded_count > 0
+            or not budget_config["enabled"]
+            or repair.repaired
             or numeric.status == "requires_review"
             or any(
                 "listado final de fuentes" in warning
@@ -520,9 +681,9 @@ async def run_ppa_rag(
             agent=agent_info,
             model=model_info,
             validation=validation,
-            warnings=[
-                f"Etapa afectada: {stage}."
-            ],
+            warnings=list(dict.fromkeys(
+                warnings + [f"Etapa afectada: {stage}."]
+            )),
             error_code=f"ppa_{stage}_error",
             semantic_verified=False,
             human_review_required=True,

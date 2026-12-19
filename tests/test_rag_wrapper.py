@@ -8,7 +8,7 @@ No consume créditos de OpenRouter ni modifica bases tensoriales.
 import unittest
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from langchain_core.messages import (
     SystemMessage,
@@ -57,6 +57,10 @@ class TestPPARagWrapper(unittest.IsolatedAsyncioTestCase):
         self.model = SimpleNamespace(
             model_name="openrouter/free",
             ainvoke=AsyncMock(),
+        )
+
+        self.model.bind = Mock(
+            return_value=self.model
         )
 
         self.retrieval_patch = patch(

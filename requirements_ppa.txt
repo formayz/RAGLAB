@@ -1,0 +1,37 @@
+﻿# RAGLAB - Agente especializado PPA
+# Entorno de referencia: RAGLAB-DOCLING
+# Python 3.12.9
+# Dependencias principales verificadas
+# Regresion: 339 pruebas y 24 subpruebas aprobadas
+
+# Ingesta y procesamiento documental
+docling==2.158.0
+pypdf==6.21.2
+
+# Almacenamiento y recuperacion vectorial
+deeplake==3.9.3
+
+# Embeddings y procesamiento tensorial
+sentence-transformers==5.1.2
+transformers==4.57.1
+torch==2.15.0
+numpy==2.5.5
+
+# Presupuesto de contexto
+tiktoken==0.14.0
+
+# API y validacion de esquemas
+fastapi==0.165.0
+pydantic==2.12.3
+uvicorn==0.54.0
+
+# Orquestacion y generacion
+langchain==0.3.27
+langchain-core==0.3.76
+langchain-openai==0.3.33
+
+# Configuracion del entorno
+python-dotenv==1.2.4
+
+# Pruebas automatizadas
+pytest==9.2.0
