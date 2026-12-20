@@ -37,6 +37,11 @@
             "preserve_headers": true,
             "include_notes": true,
             "deduplicate": true
+        },
+        "inferential_retrieval": {
+            "enabled": true,
+            "max_tables": 1,
+            "max_additional_chunks": 8
         }
     },
     "prompts": {
@@ -86,5 +91,20 @@
         "safety_margin_tokens": 1024,
         "preserve_complete_chunks": true,
         "preserve_table_groups": true
+    },
+    "generation": {
+        "provider": "openrouter",
+        "model_name": "nvidia/nemotron-3.5-super-vl:free",
+        "free_only": true,
+        "temperature": 0.0,
+        "timeout_seconds": 120,
+        "max_retries": 0,
+        "reasoning": {
+            "enabled": false
+        },
+        "routing": {
+            "require_parameters": true,
+            "allow_fallbacks": false
+        }
     }
 }

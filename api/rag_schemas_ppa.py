@@ -61,6 +61,7 @@ class PPASource(RAGSource):
     retrieval_method: Literal[
         "vector",
         "table_expansion",
+        "inferential_retrieval",
     ] | None = None
 
     element_id: str | None = None

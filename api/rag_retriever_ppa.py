@@ -16,6 +16,11 @@ from api.rag_table_expansion import (
     validate_expansion_config,
 )
 
+from api.rag_inferential_retrieval import (
+    supplement_inferential_context,
+    validate_inferential_config,
+)
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = PROJECT_ROOT / "config_ppa.json"
@@ -44,6 +49,10 @@ class PPACorpusRetriever:
 
         self.table_expansion_config = validate_expansion_config(
             ret_cfg.get("table_expansion")
+        )
+
+        self.inferential_retrieval_config = validate_inferential_config(
+            ret_cfg.get("inferential_retrieval")
         )
 
         self.model_name = emb_cfg["model_name"]
@@ -340,11 +349,19 @@ class PPACorpusRetriever:
                 break
 
         if expansion_enabled:
-            return expand_table_context(
+            results = expand_table_context(
                 retrieved_chunks=results,
                 corpus_chunks=corpus_chunks,
                 config=self.table_expansion_config,
             )
+
+            if self.inferential_retrieval_config["enabled"]:
+                results = supplement_inferential_context(
+                    retrieved_chunks=results,
+                    corpus_chunks=corpus_chunks,
+                    config=self.inferential_retrieval_config,
+                    expansion_config=self.table_expansion_config,
+                )
 
         return results
 

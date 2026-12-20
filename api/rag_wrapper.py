@@ -22,7 +22,10 @@ from langchain_core.messages import (
 )
 
 from api.config import ModelSettings, load_model_settings
-from api.model import create_model
+from api.rag_generation_config import (
+    create_ppa_model,
+    validate_generation_config,
+)
 from api.schemas import RAGChatRequest
 
 from api.rag_retriever_ppa import (
@@ -353,6 +356,9 @@ async def run_ppa_rag(
         budget_config = config["context_budget"]
         validate_budget_config(budget_config)
 
+        generation_config = config["generation"]
+        validate_generation_config(generation_config)
+
         agent_info = PPAAgentInfo(
             **config["agent"]
         )
@@ -463,12 +469,15 @@ async def run_ppa_rag(
             settings = ModelSettings(
                 api_key=base_settings.api_key,
                 api_base=base_settings.api_base,
-                model="google/gemma-4-31b-it:free",
+                model=generation_config["model_name"],
             )
 
             model_info.requested_model = settings.model
 
-            model = create_model(settings)
+            model = create_ppa_model(
+                settings,
+                generation_config,
+            )
 
         else:
 

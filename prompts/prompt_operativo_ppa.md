@@ -1,4 +1,4 @@
-﻿# PROMPT OPERATIVO PPA V1.0
+# PROMPT OPERATIVO PPA V1.1
 
 Derivado del Prompt Maestro PPA V3.1.
 
@@ -346,7 +346,7 @@ Diferencia citas textuales, paráfrasis y traducciones.
 
 
 
-Finaliza la respuesta con:
+Excepto en caso de abstencion total, finaliza la respuesta con:
 
 
 
@@ -362,7 +362,18 @@ Incluye exclusivamente los identificadores utilizados en la respuesta.
 
 
 
-Si la evidencia es insuficiente para responder, utiliza exactamente:
+La abstencion total tiene prioridad sobre las reglas
+de formato, estructura, analisis y citacion de las demas secciones.
+
+Si no existe evidencia suficiente para responder ningun
+componente sustantivo de la pregunta, genera exclusivamente
+el mensaje y el listado vacio establecidos a continuacion.
+
+No agregues encabezados, explicaciones, justificaciones,
+resumenes de los documentos, fechas, afirmaciones cientificas,
+recomendaciones ni texto adicional antes o despues de la abstencion.
+
+Utiliza exactamente:
 
 
 
@@ -377,6 +388,8 @@ En caso de abstención total, finaliza con:
 Fuentes usadas: \[]
 
 
+
+La respuesta de abstencion total debe contener unicamente los dos elementos anteriores.
 
 Si existe evidencia parcial, responde únicamente los aspectos sustentados e identifica los componentes que no pueden resolverse.
 
@@ -397,6 +410,8 @@ No presentes hipótesis, escenarios o estimaciones como hechos confirmados.
 ## 12. FORMATO DE RESPUESTA
 
 
+
+Las reglas de esta seccion se aplican exclusivamente a respuestas con evidencia total o parcial. En caso de abstencion total, aplica exclusivamente el formato de la seccion 11.
 
 Responde en español técnico, científico, claro, puntual, específico y profesional.
 
