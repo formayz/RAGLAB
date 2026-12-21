@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 
 from api.routes import router
+from api.multirag_routes import router as multirag_router
 
 app = FastAPI(title="RAGLAB API")
 app.add_middleware(
@@ -25,3 +26,4 @@ async def validation_error(_: Request, exc: RequestValidationError) -> JSONRespo
 
 app.state.model = None
 app.include_router(router)
+app.include_router(multirag_router)

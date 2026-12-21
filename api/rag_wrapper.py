@@ -338,6 +338,9 @@ async def generate_ppa_answer(
 async def run_ppa_rag(
     request: RAGChatRequest,
     model: Any = None,
+    *,
+    config_loader: Any = None,
+    retrieve_chunks: Any = None,
 ) -> PPARAGResponse:
     """Ejecuta el flujo integral del agente especializado."""
 
@@ -351,7 +354,11 @@ async def run_ppa_rag(
 
     try:
 
-        config = load_ppa_config()
+        config = (
+            load_ppa_config()
+            if config_loader is None
+            else config_loader()
+        )
 
         budget_config = config["context_budget"]
         validate_budget_config(budget_config)
@@ -406,7 +413,9 @@ async def run_ppa_rag(
         stage = "retrieval"
 
         chunks = await asyncio.to_thread(
-            retrieve_ppa_chunks,
+            retrieve_ppa_chunks
+            if retrieve_chunks is None
+            else retrieve_chunks,
             request.question,
         )
 

@@ -1,0 +1,113 @@
+{
+  "agent": {
+    "id": "ppa_sanidad",
+    "name": "PPA Sanidad Animal",
+    "version": "1.0.0",
+    "language": "es",
+    "human_decision_required": true
+  },
+  "embedding": {
+    "model_name": "intfloat/multilingual-e5-base",
+    "device": "cpu",
+    "dimension": 768,
+    "normalize_embeddings": true,
+    "local_files_only": true,
+    "query_prefix": "query: ",
+    "passage_prefix": "passage: ",
+    "batch_size": 4
+  },
+  "deeplake": {
+    "dataset_path": "deeplake_db/ppa_sanidad_e5_contextual",
+    "read_only": true,
+    "overwrite": false
+  },
+  "retrieval": {
+    "k": 10,
+    "similarity_metric": "cosine",
+    "exclude_references": true,
+    "excluded_sections": [
+      "Referencias",
+      "References",
+      "Recursos de internet",
+      "Agradecimientos"
+    ],
+    "minimum_similarity": null,
+    "table_expansion": {
+      "enabled": false,
+      "max_tables": 2,
+      "max_additional_chunks": 8,
+      "include_all_parts": true,
+      "preserve_headers": true,
+      "include_notes": true,
+      "deduplicate": true
+    },
+    "inferential_retrieval": {
+      "enabled": false,
+      "max_tables": 1,
+      "max_additional_chunks": 8
+    }
+  },
+  "prompts": {
+    "master_path": "prompts/prompt_operativo_ppa_sanidad.md",
+    "operational_path": "prompts/prompt_operativo_ppa_sanidad.md",
+    "use_operational_prompt": true,
+    "use_master_prompt_at_runtime": false
+  },
+  "validation": {
+    "structural": {
+      "enabled": true,
+      "normalize_citations": true,
+      "block_invalid_citations": true
+    },
+    "numeric": {
+      "enabled": true,
+      "require_cited_evidence": true,
+      "flag_unsupported_values": true
+    },
+    "semantic": {
+      "enabled": false,
+      "model_name": null,
+      "device": "cpu"
+    }
+  },
+  "response": {
+    "include_sources": true,
+    "include_page": true,
+    "include_similarity": true,
+    "include_section": true,
+    "include_element_type": true,
+    "include_validation_status": true,
+    "include_warnings": true,
+    "allow_partial_evidence": true,
+    "abstention_message": "No existe evidencia suficiente en los fragmentos recuperados.",
+    "claim_semantic_verification": false
+  },
+  "context_budget": {
+    "enabled": true,
+    "tokenizer": "cl100k_base",
+    "count_is_estimated": true,
+    "max_total_tokens": 18432,
+    "max_prompt_tokens": 4096,
+    "max_evidence_tokens": 8192,
+    "max_question_history_tokens": 1024,
+    "reserved_output_tokens": 4096,
+    "safety_margin_tokens": 1024,
+    "preserve_complete_chunks": true,
+    "preserve_table_groups": true
+  },
+  "generation": {
+    "provider": "openrouter",
+    "model_name": "nvidia/nemotron-3.5-super-vl:free",
+    "free_only": true,
+    "temperature": 0.0,
+    "timeout_seconds": 120,
+    "max_retries": 0,
+    "reasoning": {
+      "enabled": false
+    },
+    "routing": {
+      "require_parameters": true,
+      "allow_fallbacks": false
+    }
+  }
+}

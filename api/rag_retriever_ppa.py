@@ -28,6 +28,48 @@ CONFIG_PATH = PROJECT_ROOT / "config_ppa.json"
 _retriever = None
 _retriever_lock = threading.Lock()
 
+_shared_models = {}
+_shared_models_lock = threading.Lock()
+
+
+def get_shared_embedding_model(
+    model_name: str,
+    device: str,
+    local_files_only: bool,
+    dimension: int,
+):
+    """Comparte modelos compatibles dentro del proceso."""
+
+    key = (
+        model_name,
+        device,
+        local_files_only,
+        dimension,
+    )
+
+    with _shared_models_lock:
+
+        if key not in _shared_models:
+
+            model = SentenceTransformer(
+                model_name,
+                device=device,
+                local_files_only=local_files_only,
+            )
+
+            if model.get_sentence_embedding_dimension() != dimension:
+                raise ValueError(
+                    "El modelo cargado no coincide con "
+                    "la dimension configurada."
+                )
+
+            _shared_models[key] = (
+                model,
+                threading.Lock(),
+            )
+
+        return _shared_models[key]
+
 
 def load_ppa_config() -> dict[str, Any]:
     """Carga la configuracion especializada del agente PPA."""
@@ -229,20 +271,14 @@ class PPACorpusRetriever:
             self.texts.append(text)
             self.metadata.append(metadata)
 
-        self.model = SentenceTransformer(
-            self.model_name,
+        self.model, self._lock = get_shared_embedding_model(
+            model_name=self.model_name,
             device=emb_cfg.get("device", "cpu"),
             local_files_only=bool(
                 emb_cfg.get("local_files_only", True)
-            )
+            ),
+            dimension=self.dimension,
         )
-
-        if self.model.get_sentence_embedding_dimension() != self.dimension:
-            raise ValueError(
-                "El modelo cargado no coincide con la dimension configurada."
-            )
-
-        self._lock = threading.Lock()
 
     def retrieve(
         self,
