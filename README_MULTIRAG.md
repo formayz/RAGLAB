@@ -1,0 +1,307 @@
+# RAGLAB - Arquitectura Multi-RAG
+
+## 1. Objetivo
+
+Implementar una arquitectura Multi-RAG que permita seleccionar
+explicitamente una base de conocimiento especializada, manteniendo
+el aislamiento documental y la trazabilidad de las respuestas.
+
+La implementacion amplía el agente especializado descrito
+en README_PPA.md, sin sustituir sus controles cientificos.
+
+## 2. Bases de conocimiento
+
+| Identificador | Especializacion | Documento |
+|---|---|---|
+| ppa | PPA Epidemiologia | PPA_COMPLEJO.pdf |
+| ppa_sanidad | PPA Sanidad Animal | PPATEXTO.pdf |
+
+Cada base dispone de su propia configuracion, corpus vectorial,
+recuperador y estrategia documental.
+
+La seleccion de una base no autoriza la consulta de la otra.
+
+## 3. Arquitectura implementada
+
+Flujo de procesamiento:
+
+1. Recepcion de la pregunta.
+2. Seleccion explicita de la base de conocimiento.
+3. Validacion del identificador y disponibilidad.
+4. Enrutamiento hacia el agente seleccionado.
+5. Codificacion vectorial de la consulta.
+6. Recuperacion exclusiva del corpus seleccionado.
+7. Construccion del contexto documental.
+8. Generacion mediante el wrapper especializado.
+9. Validacion de citas y evidencia.
+10. Presentacion de la respuesta y sus metadatos.
+
+Componentes principales:
+
+| Archivo | Responsabilidad |
+|---|---|
+| api/app.py | Integracion de rutas |
+| api/multirag_routes.py | Exposicion de servicios Multi-RAG |
+| api/rag_manager.py | Registro y seleccion de agentes |
+| api/rag_retriever_ppa.py | Recuperacion vectorial y cache E5 |
+| api/rag_sanidad.py | Agente especializado en sanidad |
+| api/rag_wrapper.py | Procesamiento y validacion de respuestas |
+| config_ppa.json | Configuracion epidemiologica |
+| config_ppa_sanidad.json | Configuracion sanitaria |
+
+## 4. Aislamiento documental
+
+El administrador Multi-RAG utiliza un registro de bases
+de conocimiento con identificadores independientes.
+
+Cada solicitud se dirige exclusivamente al agente seleccionado.
+
+Controles implementados:
+
+- Rechazo de identificadores desconocidos.
+- Rechazo de bases deshabilitadas.
+- Ausencia de fallback hacia otras bases.
+- Independencia de los recuperadores.
+- Independencia de los vectores y metadatos.
+- Conservacion de la procedencia documental.
+- Rechazo de filtros documentales no implementados.
+
+El historial recibido se excluye actualmente del procesamiento
+Multi-RAG para evitar contaminacion entre bases.
+
+Esta medida es preventiva y no constituye una implementacion
+definitiva de historiales independientes por RAG.
+
+## 5. Almacenamiento vectorial
+
+| Base | Directorio |
+|---|---|
+| ppa | deeplake_db/ppa_docling_e5 |
+| ppa_sanidad | deeplake_db/ppa_sanidad_e5_contextual |
+
+Ambas bases utilizan DeepLake en modo de solo lectura.
+
+Los recuperadores mantienen sus propios textos, vectores
+y metadatos documentales.
+
+La base sanitaria incorpora controles adicionales sobre:
+
+- Identificador de la base de conocimiento.
+- Documento de procedencia.
+- Estrategia de construccion de embeddings.
+
+La expansion contextual de tablas y la recuperacion
+inferencial se encuentran deshabilitadas para la base sanitaria.
+
+## 6. Optimizacion del modelo de embeddings
+
+Configuracion compatible entre ambas bases:
+
+- Modelo: intfloat/multilingual-e5-base.
+- Dimension: 768.
+- Dispositivo: CPU.
+- Archivos del modelo disponibles localmente.
+- Prefijo de consulta: query:
+- Prefijo documental: passage:
+- Normalizacion de embeddings habilitada.
+
+Se implemento una cache compartida de modelos de embeddings.
+
+La clave de la cache contiene:
+
+- Nombre del modelo.
+- Dispositivo de procesamiento.
+- Restriccion de archivos locales.
+- Dimension vectorial.
+
+Las configuraciones compatibles reutilizan la misma instancia
+del modelo y el mismo bloqueo de codificacion.
+
+La inicializacion se protege mediante un bloqueo global.
+
+Las dimensiones incompatibles se rechazan antes de incorporar
+el modelo a la cache.
+
+Compartir el modelo de embeddings no implica compartir los
+corpus, vectores documentales ni resultados de recuperacion.
+
+La optimizacion busca reducir la duplicacion de modelos
+en memoria. El ahorro efectivo de RAM permanece pendiente
+de medicion experimental.
+
+## 7. Generacion y salvaguardas
+
+Se reutiliza el wrapper especializado del agente PPA,
+inyectando la configuracion y el recuperador correspondientes
+a la base seleccionada.
+
+La configuracion sanitaria restringe la generacion a modelos
+gratuitos.
+
+Prompt sanitario:
+
+prompts/prompt_operativo_ppa_sanidad.md
+
+Se mantienen los controles de citas, evidencia, abstencion
+y revision humana disponibles en el wrapper.
+
+La validacion estructural y numerica no constituye
+certificacion cientifica ni verificacion semantica avanzada.
+
+## 8. Compatibilidad con la API existente
+
+La implementacion Multi-RAG incorpora rutas adicionales
+sin eliminar los servicios originales de chat y RAG.
+
+Las pruebas automatizadas comprueban:
+
+- Disponibilidad del catalogo de bases.
+- Seleccion exclusiva del agente.
+- Cambio entre bases.
+- Rechazo de solicitudes invalidas.
+- Manejo de errores y abstencion sin fallback.
+- Conservacion de metadatos de validacion.
+- Compatibilidad con los servicios originales.
+- Configuracion CORS para localhost:8000.
+
+La integracion definitiva con CHATLAB corresponde
+a una actividad posterior.
+
+## 9. Pruebas automatizadas
+
+Regresion ejecutada por bloques:
+
+| Grupo | Pruebas | Subpruebas |
+|---|---:|---:|
+| Multi-RAG y cache E5 | 36 | 3 |
+| API original y API RAG | 14 | 17 |
+| Wrapper, generacion y contexto | 35 | 0 |
+| Validadores y estadistica | 198 | 19 |
+| Citas, contexto y configuracion | 99 | 28 |
+| Ingesta y recuperacion complementaria | 69 | 16 |
+| Total | 451 | 83 |
+
+Resultados:
+
+- Archivos de pruebas ejecutados: 19.
+- Pruebas aprobadas: 451.
+- Subpruebas aprobadas: 83.
+- Fallos: 0.
+- Incremento respecto al cierre anterior: 45 pruebas.
+
+Las advertencias observadas corresponden a dependencias
+externas de Starlette, NumPy y DeepLake.
+
+La regresion se ejecuto por bloques debido a las restricciones
+de memoria disponible en el equipo.
+
+No se actualizaron dependencias durante esta validacion.
+
+## 10. Validacion de la cache E5
+
+Archivo: tests/test_rag_embedding_cache.py.
+
+Se aprobaron seis pruebas automatizadas:
+
+1. Reutilizacion de la instancia del modelo.
+2. Reutilizacion del bloqueo de codificacion.
+3. Inicializacion concurrente unica.
+4. Independencia de configuraciones diferentes.
+5. Rechazo de dimensiones incompatibles.
+6. Exclusion de modelos incompatibles de la cache.
+
+Estas pruebas utilizan modelos simulados.
+
+No demuestran por si solas el consumo real de memoria
+ni el rendimiento del modelo E5 con ambos corpus cargados.
+
+## 11. Entorno de ejecucion
+
+- Entorno Conda: RAGLAB-DOCLING.
+- Python: 3.12.9.
+- Sistema operativo: Windows.
+- Procesamiento de embeddings mediante CPU.
+- Dependencias: requirements_ppa.txt.
+- Inventario: requirements_ppa_environment.txt.
+
+Para ejecutar las pruebas especificas de Multi-RAG:
+
+```powershell
+conda run --no-capture-output -n RAGLAB-DOCLING python -m pytest tests/test_rag_manager.py tests/test_multirag_api.py tests/test_rag_embedding_cache.py -v
+```
+
+La ejecucion conjunta de toda la suite no se recomienda
+en el equipo actual sin verificar previamente la memoria.
+
+## 12. Limitaciones reconocidas
+
+- Validacion real posterior a la optimizacion E5 pendiente.
+- Medicion experimental del ahorro de memoria pendiente.
+- Historiales independientes por RAG no implementados.
+- Carga dinamica de documentos no implementada.
+- Creacion dinamica de bases desde la interfaz pendiente.
+- Filtrado individual de documentos no implementado.
+- Integracion definitiva con CHATLAB pendiente.
+- Validacion semantica avanzada no implementada.
+- Disponibilidad de modelos gratuitos dependiente del proveedor.
+- Costo monetario de consultas reales no verificado.
+- Las pruebas simuladas no sustituyen la evaluacion experimental.
+
+El sistema no constituye una herramienta certificada
+para decisiones epidemiologicas o sanitarias autonomas.
+
+## 13. Control de versiones
+
+Repositorio personal: formayz/RAGLAB.
+
+Rama: integracion-rag-diciembre.
+
+Commit de referencia de la primera actividad:
+
+56da0c1
+
+Commit de implementacion Multi-RAG:
+
+389876d461ce5799e505cbfe4b78acfd3ae5ef83
+
+El respaldo de implementacion contiene 11 archivos,
+1468 lineas incorporadas y 13 eliminadas.
+
+El commit fue sincronizado con el repositorio personal
+con divergencia local/remota de cero.
+
+El repositorio original del profesor no fue modificado
+durante este respaldo.
+
+Los PDF, bases vectoriales y credenciales no forman parte
+del commit de implementacion.
+
+Por tanto, la reproduccion del sistema requiere disponer
+adicionalmente de los recursos documentales y vectoriales.
+
+## 14. Estado de la segunda actividad
+
+Implementacion Multi-RAG desarrollada y respaldada.
+
+Regresion automatizada aprobada: 451 pruebas y 83 subpruebas.
+
+Aislamiento documental implementado y comprobado mediante
+pruebas automatizadas de enrutamiento.
+
+Cache compartida E5 implementada y validada mediante
+pruebas simuladas.
+
+La validacion experimental posterior a la optimizacion
+y la medicion del consumo de memoria permanecen pendientes.
+
+El estado actual no constituye el cierre experimental
+definitivo de la actividad Multi-RAG.
+
+La integracion con la interfaz corresponde a la tercera
+actividad del proyecto.
+
+## 15. Documentacion relacionada
+
+- README.md: documentacion original del curso.
+- README_PPA.md: primera actividad RAG especializada.
+- README_MULTIRAG.md: segunda actividad Multi-RAG.
