@@ -305,3 +305,36 @@ actividad del proyecto.
 - README.md: documentacion original del curso.
 - README_PPA.md: primera actividad RAG especializada.
 - README_MULTIRAG.md: segunda actividad Multi-RAG.
+
+## 16. Matriz consolidada de validacion Multi-RAG
+
+| Criterio | Resultado esperado | Resultado observado | Estado |
+|---|---|---|---|
+| Regresion automatizada | Sin fallos | 451 pruebas y 83 subpruebas aprobadas | Aprobado |
+| Seleccion de base | Enrutamiento al agente seleccionado | Pruebas automatizadas aprobadas | Aprobado automatizado |
+| Aislamiento documental | Sin mezcla entre bases | Validacion automatizada aprobada | Aprobado automatizado |
+| Identificador invalido | Rechazo sin fallback | Pruebas automatizadas aprobadas | Aprobado automatizado |
+| Compatibilidad API | Conservar servicios originales | 14 pruebas y 17 subpruebas aprobadas en el grupo API | Aprobado automatizado |
+| Reutilizacion del modelo E5 | Una instancia compartida | Verificado con modelos simulados | Aprobado simulado |
+| Concurrencia E5 | Inicializacion unica y bloqueo compartido | Verificado con modelos simulados | Aprobado simulado |
+| Aislamiento de configuraciones | Separacion de configuraciones incompatibles | Verificado con modelos simulados | Aprobado simulado |
+| Recuperacion real posterior a optimizacion | Evidencia exclusiva de cada corpus | No ejecutada en esta etapa | Pendiente experimental |
+| Cambio real entre bases | Respuestas y fuentes de la base seleccionada | No ejecutado despues de optimizacion | Pendiente experimental |
+| Abstencion real | No responder sin evidencia suficiente | Pendiente de validacion posterior | Pendiente experimental |
+| Persistencia tras reinicio | Conservar configuracion y acceso a bases | No verificada en esta etapa | Pendiente experimental |
+| Consumo de memoria | Cuantificar el efecto de la cache E5 | Medicion experimental no ejecutada | Pendiente experimental |
+
+### Restriccion operativa
+
+El equipo dispone de aproximadamente 7.70 GiB de RAM fisica
+visible para Windows.
+
+Durante la verificacion del 29 de diciembre de 2026,
+la memoria disponible fue de 1.02 GiB, inferior al umbral
+preventivo de 1.50 GiB establecido para iniciar la prueba.
+
+Se aplaza la carga experimental conjunta de ambos corpus
+para reducir el riesgo de agotamiento de memoria.
+
+Los resultados automatizados y simulados no sustituyen
+la validacion experimental del sistema.
