@@ -512,3 +512,101 @@ del proveedor externo.
 Los ejemplos de consulta no deben interpretarse
 como evidencia de validacion experimental ni como
 garantia de costo monetario cero.
+
+## 18. Arquitectura visual y decisiones tecnologicas
+
+### 18.1. Diagrama de componentes
+
+```mermaid
+flowchart TD
+    U[Usuario o cliente API] --> A[FastAPI - Puerto 8010]
+    A --> R[Rutas Multi-RAG]
+    R --> M[MultiRAGManager]
+    M -->|ppa| P[RAG epidemiologico]
+    M -->|ppa_sanidad| S[RAG sanitario]
+
+    P <--> D1[DeepLake PPA]
+    S <--> D2[DeepLake Sanidad]
+
+    P -.-> E[Modelo E5 compartido]
+    S -.-> E
+
+    P --> W[Procesamiento y generacion]
+    S --> W
+    W --> O[OpenRouter - Politica free_only]
+    O --> V[Validacion y fuentes]
+    V --> F[Respuesta al cliente]
+```
+
+El diagrama representa las alternativas de seleccion.
+Una solicitud utiliza exclusivamente una base.
+
+El modelo de embeddings se comparte, pero los corpus,
+vectores, metadatos y resultados de recuperacion
+permanecen separados.
+
+### 18.2. Estructura principal del proyecto
+
+```text
+RAGLAB-integracion/
+|-- api/
+|   |-- app.py
+|   |-- multirag_routes.py
+|   |-- rag_manager.py
+|   |-- rag_retriever_ppa.py
+|   |-- rag_sanidad.py
+|   |-- rag_wrapper.py
+|   |-- rag_generation_config.py
+|   |-- rag_context_budget.py
+|   |-- rag_citation_repair.py
+|   |-- rag_evidence_validator.py
+|   `-- schemas.py
+|-- tests/
+|-- secrets/
+|   `-- .env.example
+|-- deeplake_db/ (almacenamiento local)
+|   |-- ppa_docling_e5/
+|   `-- ppa_sanidad_e5_contextual/
+|-- config.json
+|-- config_ppa.json
+|-- config_ppa_sanidad.json
+|-- requirements_ppa.txt
+|-- requirements_ppa_environment.txt
+|-- README.md
+|-- README_PPA.md
+`-- README_MULTIRAG.md
+```
+
+La estructura presenta los componentes principales,
+no el inventario exhaustivo del repositorio.
+
+### 18.3. Justificacion de las decisiones tecnologicas
+
+| Tecnologia | Justificacion |
+|---|---|
+| Python | Integracion de procesamiento documental, recuperacion y generacion |
+| Docling | Procesamiento estructurado de documentos |
+| DeepLake | Persistencia independiente de los almacenes vectoriales |
+| Multilingual E5 | Representacion semantica multilingue |
+| FastAPI | Exposicion de servicios mediante API REST |
+| Pydantic | Validacion de solicitudes y respuestas |
+| OpenRouter | Acceso a modelos mediante un proveedor unificado |
+| Pytest | Validacion automatizada y control de regresiones |
+| Git y GitHub | Trazabilidad, versionamiento y respaldo del desarrollo |
+
+### 18.4. Decisiones de diseno
+
+- Seleccion explicita de la base de conocimiento.
+- Separacion de corpus y almacenes vectoriales.
+- Reutilizacion controlada del modelo de embeddings.
+- Ausencia de sustitucion automatica entre bases.
+- Conservacion de la API original.
+- Generacion especializada bajo politica free_only.
+- Configuracion de credenciales fuera del codigo.
+- Validacion automatizada antes de integrar cambios.
+
+La optimizacion de memoria se encuentra implementada
+y validada mediante pruebas simuladas.
+
+Su impacto cuantitativo con el modelo real permanece
+pendiente de medicion experimental.
