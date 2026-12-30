@@ -338,3 +338,177 @@ para reducir el riesgo de agotamiento de memoria.
 
 Los resultados automatizados y simulados no sustituyen
 la validacion experimental del sistema.
+
+## 17. Guia de instalacion, configuracion y ejecucion
+
+### 17.1. Preparacion del entorno
+
+Requisitos de referencia:
+
+- Git.
+- Conda.
+- Python 3.12.9.
+- Windows y PowerShell.
+- Memoria suficiente para cargar el modelo E5.
+- Acceso autorizado al proveedor OpenRouter.
+
+Para preparar un entorno nuevo:
+
+```powershell
+conda create -n RAGLAB-DOCLING python=3.12.9 -y
+conda run -n RAGLAB-DOCLING python -m pip install -r requirements_ppa.txt
+```
+
+El archivo requirements_ppa_environment.txt contiene
+el inventario del entorno de referencia.
+
+No se ha verificado una instalacion limpia en otro equipo.
+Los comandos anteriores constituyen una guia de preparacion.
+
+### 17.2. Configuracion de credenciales
+
+La plantilla de variables se encuentra en:
+
+- secrets/.env.example
+
+El archivo local utilizado por la API es:
+
+- secrets/.env
+
+Si no existe el archivo local, se puede crear mediante:
+
+```powershell
+if (-not (Test-Path secrets/.env)) {
+    Copy-Item secrets/.env.example secrets/.env
+}
+```
+
+Configurar localmente OPENAI_API_KEY con una credencial
+valida de OpenRouter.
+
+El nombre de la variable se conserva por compatibilidad
+con la implementacion existente.
+
+No publicar credenciales ni incorporar secrets/.env
+al repositorio.
+
+El proveedor configurado es:
+
+https://openrouter.ai/api/v1
+
+El modelo general es openrouter/free.
+Los agentes especializados utilizan sus configuraciones
+de generacion y la politica free_only.
+
+### 17.3. Configuracion de las bases de conocimiento
+
+| Base | Configuracion | Almacenamiento vectorial |
+|---|---|---|
+| ppa | config_ppa.json | deeplake_db/ppa_docling_e5 |
+| ppa_sanidad | config_ppa_sanidad.json | deeplake_db/ppa_sanidad_e5_contextual |
+
+Ambas bases utilizan embeddings multilingual-e5-base
+con dimension 768 y procesamiento mediante CPU.
+
+Los corpus y almacenes vectoriales locales no se
+distribuyen mediante el repositorio Git.
+
+Deben aprovisionarse mediante los procedimientos de
+ingesta correspondientes o respaldos autorizados.
+
+El modelo E5 debe estar disponible localmente conforme
+a la configuracion local_files_only.
+
+### 17.4. Inicio del backend
+
+Desde la raiz del proyecto:
+
+```powershell
+conda run --no-capture-output -n RAGLAB-DOCLING python -m api
+```
+
+Punto de entrada: api.app:app.
+
+Puerto: 8010.
+
+El punto de entrada existente escucha en 0.0.0.0.
+Para una ejecucion exclusivamente local se puede utilizar:
+
+```powershell
+conda run --no-capture-output -n RAGLAB-DOCLING python -m uvicorn api.app:app --host 127.0.0.1 --port 8010
+```
+
+Direccion local:
+
+http://127.0.0.1:8010
+
+Documentacion interactiva de FastAPI:
+
+http://127.0.0.1:8010/docs
+
+### 17.5. Catalogo de bases
+
+```powershell
+Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8010/api/rag/bases"
+```
+
+### 17.6. Ejemplo de consulta epidemiologica
+
+```powershell
+$body = @{
+    question = "Que es la peste porcina africana?"
+    history = @()
+    document_ids = $null
+} | ConvertTo-Json -Depth 5
+
+Invoke-RestMethod -Method Post `
+    -Uri "http://127.0.0.1:8010/api/rag/bases/ppa/chat" `
+    -ContentType "application/json" `
+    -Body $body
+```
+
+### 17.7. Ejemplo de consulta sanitaria
+
+```powershell
+$body = @{
+    question = "Que medidas sanitarias se recomiendan frente a la PPA?"
+    history = @()
+    document_ids = $null
+} | ConvertTo-Json -Depth 5
+
+Invoke-RestMethod -Method Post `
+    -Uri "http://127.0.0.1:8010/api/rag/bases/ppa_sanidad/chat" `
+    -ContentType "application/json" `
+    -Body $body
+```
+
+Cada solicitud debe dirigirse exclusivamente a la base
+seleccionada.
+
+Los ejemplos anteriores ilustran el contrato de la API.
+No representan respuestas experimentales obtenidas
+despues de la optimizacion del modelo E5.
+
+### 17.8. Gestion de errores
+
+| Codigo HTTP | Identificador |
+|---|---|
+| 404 | knowledge_base_not_found |
+| 503 | knowledge_base_unavailable |
+| 501 | document_filter_not_implemented |
+| 500 | multirag_internal_error |
+
+No se permite sustituir automaticamente una base
+inexistente o no habilitada por otra base.
+
+### 17.9. Restricciones de ejecucion
+
+La carga real de ambos corpus debe realizarse cuando
+existan recursos de memoria suficientes.
+
+La disponibilidad de modelos gratuitos depende
+del proveedor externo.
+
+Los ejemplos de consulta no deben interpretarse
+como evidencia de validacion experimental ni como
+garantia de costo monetario cero.
