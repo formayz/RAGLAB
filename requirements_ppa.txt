@@ -1,8 +1,8 @@
-﻿# RAGLAB - Agente especializado PPA
+# RAGLAB - Agente especializado PPA
 # Entorno de referencia: RAGLAB-DOCLING
 # Python 3.12.9
 # Dependencias principales verificadas
-# Regresion: 339 pruebas y 24 subpruebas aprobadas
+# Regresion Multi-RAG: 451 pruebas y 83 subpruebas aprobadas
 
 # Ingesta y procesamiento documental
 docling==2.158.0
